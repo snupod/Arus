@@ -910,6 +910,7 @@ export const getLocalStorageChatflow = (chatflowid) => {
 }
 
 export const removeLocalStorageChatHistory = (chatflowid) => {
+    localStorage.removeItem(`arus_chat_messages_${chatflowid || 'unsaved'}`)
     const chatDetails = localStorage.getItem(`${chatflowid}_INTERNAL`)
     if (!chatDetails) return
     try {

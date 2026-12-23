@@ -4,6 +4,7 @@ import { InternalArusError } from '../../errors/internalArusError'
 import { getErrorMessage } from '../../errors/utils'
 import { MODE } from '../../Interface'
 import chatflowService from '../../services/chatflows'
+import manualRunService, { MANUAL_RUN_REQUIRED_MESSAGE } from '../../services/manual-run'
 import { utilBuildChatflow } from '../../utils/buildChatflow'
 import { getRunningExpressApp } from '../../utils/getRunningExpressApp'
 
@@ -16,6 +17,12 @@ const createInternalPrediction = async (req: Request, res: Response, next: NextF
         if (!chatflow) {
             throw new InternalArusError(StatusCodes.NOT_FOUND, `Chatflow ${req.params.id} not found`)
         }
+
+        // Canvas/internal test requests require a public flow or an active manual run.
+        if (req.headers['x-request-from'] === 'internal' && !manualRunService.canRunChatflow(chatflow)) {
+            return res.status(StatusCodes.LOCKED).json({ message: MANUAL_RUN_REQUIRED_MESSAGE })
+        }
+        manualRunService.recordManualRunActivity(chatflow.id)
 
         if (req.body.streaming || req.body.streaming === 'true') {
             createAndStreamInternalPrediction(req, res, next)

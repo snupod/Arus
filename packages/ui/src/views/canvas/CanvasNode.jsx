@@ -4,7 +4,7 @@ import { useSelector } from 'react-redux'
 
 // material-ui
 import { useTheme, alpha, darken, lighten } from '@mui/material/styles'
-import { IconButton, Box, Typography, Divider, Avatar } from '@mui/material'
+import { IconButton, Box, Typography, Divider, Button, Avatar } from '@mui/material'
 import Tooltip from '@mui/material/Tooltip'
 
 // project imports
@@ -12,7 +12,7 @@ import NodeCardWrapper from '@/ui-component/cards/NodeCardWrapper'
 import NodeTooltip from '@/ui-component/tooltip/NodeTooltip'
 import NodeInputHandler from './NodeInputHandler'
 import NodeOutputHandler from './NodeOutputHandler'
-import NodeSettingsDialog from './NodeSettingsDialog'
+import AdditionalParamsDialog from '@/ui-component/dialog/AdditionalParamsDialog'
 import NodeInfoDialog from '@/ui-component/dialog/NodeInfoDialog'
 
 // const
@@ -27,7 +27,8 @@ const CanvasNode = ({ data }) => {
     const canvas = useSelector((state) => state.canvas)
     const { deleteNode, duplicateNode } = useContext(flowContext)
 
-    const [showSettingsDialog, setShowSettingsDialog] = useState(false)
+    const [showDialog, setShowDialog] = useState(false)
+    const [dialogProps, setDialogProps] = useState({})
     const [showInfoDialog, setShowInfoDialog] = useState(false)
     const [infoDialogProps, setInfoDialogProps] = useState({})
     const [warningMessage, setWarningMessage] = useState('')
@@ -36,15 +37,22 @@ const CanvasNode = ({ data }) => {
     const [isHovered, setIsHovered] = useState(false)
 
     const nodeColor = data.color || '#666666'
+    const hasColor = !!data.color
 
-    // Match the Agentflow V2 node look: border and background derive from the node color
+    // Match the Agentflow V2 node look: border and background derive from the node color.
+    // Nodes without an explicit color keep the clean card look instead of a gray tint.
     const getStateColor = () => {
+        if (!hasColor) {
+            if (data.selected) return theme.palette.primary.main
+            return theme.palette.grey[900] + (theme?.customization?.isDarkMode ? 25 : 50)
+        }
         if (data.selected) return nodeColor
         if (isHovered) return alpha(nodeColor, 0.8)
         return alpha(nodeColor, 0.5)
     }
 
     const getBackgroundColor = () => {
+        if (!hasColor) return theme.palette.card?.main || theme.palette.background.paper
         if (theme?.customization?.isDarkMode) {
             return isHovered ? darken(nodeColor, 0.7) : darken(nodeColor, 0.8)
         }
@@ -69,7 +77,14 @@ const CanvasNode = ({ data }) => {
     const nodeVersionEmptyMessage = (newVersion) => `Node outdated\nUpdate to latest version ${newVersion}`
 
     const onDialogClicked = () => {
-        setShowSettingsDialog(true)
+        const dialogProps = {
+            data,
+            inputParams: data.inputParams.filter((inputParam) => !inputParam.hidden).filter((param) => param.additionalParams),
+            confirmButtonName: 'Save',
+            cancelButtonName: 'Cancel'
+        }
+        setDialogProps(dialogProps)
+        setShowDialog(true)
     }
 
     useEffect(() => {
@@ -174,11 +189,7 @@ const CanvasNode = ({ data }) => {
                     placement='right-start'
                 >
                     <Box>
-                        <div
-                            onClick={onDialogClicked}
-                            title='Open node settings'
-                            style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', cursor: 'pointer' }}
-                        >
+                        <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center' }}>
                             <Box style={{ width: 50, marginRight: 10, padding: 10 }}>
                                 <div
                                     style={{
@@ -217,11 +228,12 @@ const CanvasNode = ({ data }) => {
                         {(data.inputAnchors.length > 0 || data.inputParams.length > 0) && (
                             <>
                                 <Divider />
-                                <Box sx={{ background: theme.palette.asyncSelect.main, p: 1 }}>
+                                <Box sx={{ p: 1 }}>
                                     <Typography
                                         sx={{
-                                            fontWeight: 500,
-                                            textAlign: 'center'
+                                            fontWeight: 600,
+                                            textAlign: 'center',
+                                            opacity: 0.7
                                         }}
                                     >
                                         Inputs
@@ -233,13 +245,47 @@ const CanvasNode = ({ data }) => {
                         {data.inputAnchors.map((inputAnchor, index) => (
                             <NodeInputHandler key={index} inputAnchor={inputAnchor} data={data} />
                         ))}
+                        {data.inputParams
+                            .filter((inputParam) => !inputParam.hidden)
+                            .filter((inputParam) => inputParam.display !== false)
+                            .map((inputParam, index) => (
+                                <NodeInputHandler
+                                    key={index}
+                                    inputParam={inputParam}
+                                    data={data}
+                                    onHideNodeInfoDialog={(status) => {
+                                        if (status) {
+                                            setIsForceCloseNodeInfo(true)
+                                        } else {
+                                            setIsForceCloseNodeInfo(null)
+                                        }
+                                    }}
+                                />
+                            ))}
+                        {data.inputParams.find((param) => param.additionalParams) && (
+                            <div
+                                style={{
+                                    textAlign: 'center',
+                                    marginTop:
+                                        data.inputParams.filter((param) => param.additionalParams).length ===
+                                        data.inputParams.length + data.inputAnchors.length
+                                            ? 20
+                                            : 0
+                                }}
+                            >
+                                <Button sx={{ borderRadius: 25, width: '90%', mb: 2 }} variant='outlined' onClick={onDialogClicked}>
+                                    Additional Parameters
+                                </Button>
+                            </div>
+                        )}
                         {data.outputAnchors.length > 0 && <Divider />}
                         {data.outputAnchors.length > 0 && (
-                            <Box sx={{ background: theme.palette.asyncSelect.main, p: 1 }}>
+                            <Box sx={{ p: 1 }}>
                                 <Typography
                                     sx={{
-                                        fontWeight: 500,
-                                        textAlign: 'center'
+                                        fontWeight: 600,
+                                        textAlign: 'center',
+                                        opacity: 0.7
                                     }}
                                 >
                                     Output
@@ -254,7 +300,11 @@ const CanvasNode = ({ data }) => {
                     </Box>
                 </NodeTooltip>
             </NodeCardWrapper>
-            <NodeSettingsDialog show={showSettingsDialog} dialogProps={{ data }} onCancel={() => setShowSettingsDialog(false)} />
+            <AdditionalParamsDialog
+                show={showDialog}
+                dialogProps={dialogProps}
+                onCancel={() => setShowDialog(false)}
+            ></AdditionalParamsDialog>
             <NodeInfoDialog show={showInfoDialog} dialogProps={infoDialogProps} onCancel={() => setShowInfoDialog(false)}></NodeInfoDialog>
         </>
     )

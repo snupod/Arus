@@ -97,6 +97,7 @@ const AgentflowCanvas = () => {
     // ==============================|| ReactFlow ||============================== //
 
     const [nodes, setNodes, onNodesChange] = useNodesState()
+    const [isFlowRunning, setIsFlowRunning] = useState(false)
     const [edges, setEdges, onEdgesChange] = useEdgesState()
 
     const isScheduleFlow = useMemo(() => {
@@ -712,12 +713,39 @@ const AgentflowCanvas = () => {
                             handleLoadFlow={handleLoadFlow}
                             isAgentCanvas={true}
                             isAgentflowV2={true}
+                            isRunning={isFlowRunning}
+                            onRunClick={() => setIsFlowRunning(true)}
+                            onStopClick={() => setIsFlowRunning(false)}
+                            onPublicChange={setChatflow}
                         />
                     </Toolbar>
                 </AppBar>
                 <Box sx={{ pt: '70px', height: '100vh', width: '100%' }}>
                     <div className='reactflow-parent-wrapper'>
                         <div className='reactflow-wrapper' ref={reactFlowWrapper}>
+                            {nodes?.length === 0 && (
+                                <Box
+                                    sx={{
+                                        position: 'absolute',
+                                        inset: 0,
+                                        display: 'flex',
+                                        flexDirection: 'column',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        textAlign: 'center',
+                                        pointerEvents: 'none',
+                                        gap: 1
+                                    }}
+                                >
+                                    <Box sx={{ fontSize: '1.6rem', fontWeight: 600 }}>Start building your Agentflow</Box>
+                                    <Box sx={{ opacity: 0.7 }}>
+                                        Click the + button or drag a node from the Add Nodes panel to get started.
+                                    </Box>
+                                    <Box sx={{ opacity: 0.5, fontSize: '0.85rem' }}>
+                                        Tip: a Start node is added automatically - connect it to the next node.
+                                    </Box>
+                                </Box>
+                            )}
                             <ReactFlow
                                 nodes={nodes}
                                 edges={edges}
@@ -817,35 +845,16 @@ const AgentflowCanvas = () => {
                                 ) : isWebhookFlow ? (
                                     <WebhookListenerFAB chatflowid={chatflowId} onOpenChange={setChatPopupOpen} />
                                 ) : (
-                                    <ChatPopUp isAgentCanvas={true} chatflowid={chatflowId} onOpenChange={setChatPopupOpen} />
+                                    <ChatPopUp
+                                        isAgentCanvas={true}
+                                        chatflowid={chatflowId}
+                                        onOpenChange={setChatPopupOpen}
+                                        isExecutionAllowed={isFlowRunning || !!chatflow?.isPublic}
+                                    />
                                 )}
                                 {!chatPopupOpen && <ValidationPopUp isAgentCanvas={true} chatflowid={chatflowId} />}
                                 {!chatPopupOpen && <ProcessFlowPopUp chatflowid={chatflowId} />}
                             </ReactFlow>
-                            {nodes?.length === 0 && (
-                                <Box
-                                    sx={{
-                                        position: 'absolute',
-                                        inset: 0,
-                                        display: 'flex',
-                                        flexDirection: 'column',
-                                        alignItems: 'center',
-                                        justifyContent: 'center',
-                                        textAlign: 'center',
-                                        pointerEvents: 'none',
-                                        zIndex: 5,
-                                        gap: 1
-                                    }}
-                                >
-                                    <Box sx={{ fontSize: '1.6rem', fontWeight: 600 }}>Start building your Agentflow</Box>
-                                    <Box sx={{ opacity: 0.7 }}>
-                                        Click the + button or drag a node from the Add Nodes panel to get started.
-                                    </Box>
-                                    <Box sx={{ opacity: 0.5, fontSize: '0.85rem' }}>
-                                        Tip: a Start node is added automatically - connect it to the next node.
-                                    </Box>
-                                </Box>
-                            )}
                         </div>
                     </div>
                 </Box>

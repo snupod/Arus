@@ -7,6 +7,7 @@ import { ChatflowType } from '../../Interface'
 import { ScheduleBeat } from '../../schedule/ScheduleBeat'
 import apiKeyService from '../../services/apikey'
 import chatflowsService from '../../services/chatflows'
+import manualRunService from '../../services/manual-run'
 import scheduleService from '../../services/schedule'
 import { GeneralErrorMessage } from '../../utils/constants'
 import { getRunningExpressApp } from '../../utils/getRunningExpressApp'
@@ -327,6 +328,41 @@ const clearWebhookSecret = async (req: Request, res: Response, next: NextFunctio
     }
 }
 
+const startManualRun = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        if (!req.params?.id) {
+            throw new InternalArusError(StatusCodes.PRECONDITION_FAILED, `Error: chatflowsController.startManualRun - id not provided!`)
+        }
+        const workspaceId = req.user?.activeWorkspaceId
+        if (!workspaceId) {
+            throw new InternalArusError(StatusCodes.NOT_FOUND, 'Error: chatflowsController.startManualRun - workspace not found!')
+        }
+        // Ensure the flow exists in the caller's workspace before marking it as manually running.
+        await chatflowsService.getChatflowByIdForWorkspace(req.params.id, workspaceId)
+        manualRunService.startManualRun(req.params.id)
+        return res.json({ active: true })
+    } catch (error) {
+        next(error)
+    }
+}
+
+const stopManualRun = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        if (!req.params?.id) {
+            throw new InternalArusError(StatusCodes.PRECONDITION_FAILED, `Error: chatflowsController.stopManualRun - id not provided!`)
+        }
+        const workspaceId = req.user?.activeWorkspaceId
+        if (!workspaceId) {
+            throw new InternalArusError(StatusCodes.NOT_FOUND, 'Error: chatflowsController.stopManualRun - workspace not found!')
+        }
+        await chatflowsService.getChatflowByIdForWorkspace(req.params.id, workspaceId)
+        manualRunService.stopManualRun(req.params.id)
+        return res.json({ active: false })
+    } catch (error) {
+        next(error)
+    }
+}
+
 const getScheduleStatus = async (req: Request, res: Response, next: NextFunction) => {
     try {
         if (!req.params?.id) {
@@ -441,6 +477,8 @@ export default {
     checkIfChatflowHasChanged,
     setWebhookSecret,
     clearWebhookSecret,
+    startManualRun,
+    stopManualRun,
     getScheduleStatus,
     getScheduleTriggerLogs,
     deleteScheduleTriggerLogs,

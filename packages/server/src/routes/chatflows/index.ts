@@ -37,6 +37,10 @@ router.delete(['/', '/:id'], checkAnyPermission('chatflows:delete,agentflows:del
 router.post('/:id/webhook-secret', checkAnyPermission('chatflows:update,agentflows:update'), chatflowsController.setWebhookSecret)
 router.delete('/:id/webhook-secret', checkAnyPermission('chatflows:update,agentflows:update'), chatflowsController.clearWebhookSecret)
 
+// MANUAL RUN
+router.post('/:id/manual-run', checkAnyPermission('chatflows:update,agentflows:update'), chatflowsController.startManualRun)
+router.delete('/:id/manual-run', checkAnyPermission('chatflows:update,agentflows:update'), chatflowsController.stopManualRun)
+
 // CHECK FOR CHANGE
 router.get(
     '/has-changed/:id/:lastUpdatedDateTime',

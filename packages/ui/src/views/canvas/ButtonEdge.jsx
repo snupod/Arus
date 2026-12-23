@@ -32,7 +32,13 @@ const ButtonEdge = ({ id, sourceX, sourceY, targetX, targetY, sourcePosition, ta
 
     return (
         <>
-            <path id={id} style={style} className='react-flow__edge-path' d={edgePath} markerEnd={markerEnd} />
+            <path
+                id={id}
+                style={{ ...style, strokeWidth: 2.5, stroke: '#9aa4b2' }}
+                className='react-flow__edge-path'
+                d={edgePath}
+                markerEnd={markerEnd}
+            />
             {data && data.label && (
                 <EdgeText
                     x={sourceX + 10}

@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express'
 import { RateLimiterManager } from '../../utils/rateLimit'
 import chatflowsService from '../../services/chatflows'
+import manualRunService, { MANUAL_RUN_REQUIRED_MESSAGE } from '../../services/manual-run'
 import logger from '../../utils/logger'
 import predictionsServices from '../../services/predictions'
 import { InternalArusError } from '../../errors/internalArusError'
@@ -31,6 +32,12 @@ const createPrediction = async (req: Request, res: Response, next: NextFunction)
         if (!chatflow) {
             throw new InternalArusError(StatusCodes.NOT_FOUND, `Chatflow ${req.params.id} not found`)
         }
+        // Canvas/internal test requests require a public flow or an active manual run.
+        // Public API callers (no x-request-from header) keep working as before.
+        if (req.headers['x-request-from'] === 'internal' && !manualRunService.canRunChatflow(chatflow)) {
+            return res.status(StatusCodes.LOCKED).json({ message: MANUAL_RUN_REQUIRED_MESSAGE })
+        }
+        manualRunService.recordManualRunActivity(chatflow.id)
         let isDomainAllowed = true
         let unauthorizedOriginError = 'This site is not allowed to access this chatbot'
         logger.info(`[server]: Request originated from ${req.headers.origin || 'UNKNOWN ORIGIN'}`)

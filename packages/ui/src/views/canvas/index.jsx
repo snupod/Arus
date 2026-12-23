@@ -90,6 +90,7 @@ const Canvas = () => {
     // ==============================|| ReactFlow ||============================== //
 
     const [nodes, setNodes, onNodesChange] = useNodesState()
+    const [isFlowRunning, setIsFlowRunning] = useState(false)
     const [edges, setEdges, onEdgesChange] = useEdgesState()
 
     const [selectedNode, setSelectedNode] = useState(null)
@@ -574,12 +575,39 @@ const Canvas = () => {
                             handleSaveFlow={handleSaveFlow}
                             handleDeleteFlow={handleDeleteFlow}
                             handleLoadFlow={handleLoadFlow}
+                            isRunning={isFlowRunning}
+                            onRunClick={() => setIsFlowRunning(true)}
+                            onStopClick={() => setIsFlowRunning(false)}
+                            onPublicChange={setChatflow}
                         />
                     </Toolbar>
                 </AppBar>
                 <Box sx={{ pt: '70px', height: '100vh', width: '100%' }}>
                     <div className='reactflow-parent-wrapper'>
                         <div className='reactflow-wrapper' ref={reactFlowWrapper}>
+                            {nodes?.length === 0 && (
+                                <Box
+                                    sx={{
+                                        position: 'absolute',
+                                        inset: 0,
+                                        display: 'flex',
+                                        flexDirection: 'column',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        textAlign: 'center',
+                                        pointerEvents: 'none',
+                                        gap: 1
+                                    }}
+                                >
+                                    <Box sx={{ fontSize: '1.6rem', fontWeight: 600 }}>Start building your Chatflow</Box>
+                                    <Box sx={{ opacity: 0.7 }}>
+                                        Click the + button or drag a node from the Add Nodes panel to get started.
+                                    </Box>
+                                    <Box sx={{ opacity: 0.5, fontSize: '0.85rem' }}>
+                                        Tip: connect nodes by dragging from an output dot to an input dot.
+                                    </Box>
+                                </Box>
+                            )}
                             <ReactFlow
                                 nodes={nodes}
                                 edges={edges}
@@ -654,32 +682,8 @@ const Canvas = () => {
                                     </Fab>
                                 )}
                                 {isUpsertButtonEnabled && <VectorStorePopUp chatflowid={chatflowId} />}
-                                <ChatPopUp chatflowid={chatflowId} />
+                                <ChatPopUp chatflowid={chatflowId} isExecutionAllowed={isFlowRunning || !!chatflow?.isPublic} />
                             </ReactFlow>
-                            {nodes?.length === 0 && (
-                                <Box
-                                    sx={{
-                                        position: 'absolute',
-                                        inset: 0,
-                                        display: 'flex',
-                                        flexDirection: 'column',
-                                        alignItems: 'center',
-                                        justifyContent: 'center',
-                                        textAlign: 'center',
-                                        pointerEvents: 'none',
-                                        zIndex: 5,
-                                        gap: 1
-                                    }}
-                                >
-                                    <Box sx={{ fontSize: '1.6rem', fontWeight: 600 }}>Start building your Chatflow</Box>
-                                    <Box sx={{ opacity: 0.7 }}>
-                                        Click the + button or drag a node from the Add Nodes panel to get started.
-                                    </Box>
-                                    <Box sx={{ opacity: 0.5, fontSize: '0.85rem' }}>
-                                        Tip: connect nodes by dragging from an output dot to an input dot.
-                                    </Box>
-                                </Box>
-                            )}
                         </div>
                     </div>
                 </Box>

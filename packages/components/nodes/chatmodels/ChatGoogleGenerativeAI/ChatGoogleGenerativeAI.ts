@@ -49,13 +49,13 @@ class GoogleGenerativeAI_ChatModels implements INode {
                 name: 'modelName',
                 type: 'asyncOptions',
                 loadMethod: 'listModels',
-                default: 'gemini-1.5-flash-latest'
+                default: 'gemini-2.5-flash'
             },
             {
                 label: 'Custom Model Name',
                 name: 'customModelName',
                 type: 'string',
-                placeholder: 'gemini-1.5-pro-exp-0801',
+                placeholder: 'gemini-2.5-pro',
                 description: 'Custom model name to use. If provided, it will override the model selected',
                 additionalParams: true,
                 optional: true

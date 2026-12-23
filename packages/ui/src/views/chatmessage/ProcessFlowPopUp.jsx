@@ -104,13 +104,21 @@ const ProcessFlowPopUp = ({ hidden = false, chatflowid }) => {
                                             mr: -1
                                         }}
                                     >
-                                        {agentflowExecutedData?.execution?.length ? (
-                                            <AgentExecutedDataCard
-                                                status={agentflowExecutedData.status}
-                                                execution={agentflowExecutedData.execution}
-                                                agentflowId={chatflowid}
-                                                sessionId={''}
-                                            />
+                                        {Array.isArray(agentflowExecutedData) && agentflowExecutedData.length ? (
+                                            agentflowExecutedData.map((run, index) => (
+                                                <Box key={run.id || index} sx={{ mb: 2 }}>
+                                                    <Typography variant='body2' sx={{ mb: 0.5, opacity: 0.7 }}>
+                                                        {run.createdAt ? new Date(run.createdAt).toLocaleString() : '-'}
+                                                        {run.status ? ` · ${run.status}` : ''}
+                                                    </Typography>
+                                                    <AgentExecutedDataCard
+                                                        status={run.status}
+                                                        execution={run.execution}
+                                                        agentflowId={chatflowid}
+                                                        sessionId={''}
+                                                    />
+                                                </Box>
+                                            ))
                                         ) : (
                                             <Typography sx={{ mb: 2, opacity: 0.7 }}>
                                                 No execution yet. Run the flow from the chat to see its process here.

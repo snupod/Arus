@@ -5,13 +5,15 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 
 // material-ui
 import { useTheme, styled, alpha } from '@mui/material/styles'
-import { Avatar, Box, ButtonBase, Typography, Stack, Switch, TextField, Button, Tooltip } from '@mui/material'
+import { Avatar, Box, ButtonBase, Typography, Stack, Switch, TextField, Button, Tooltip, Chip } from '@mui/material'
 
 // icons
 import {
     IconSettings,
     IconChevronLeft,
     IconDeviceFloppy,
+    IconPlayerPlay,
+    IconPlayerStopFilled,
     IconPencil,
     IconCheck,
     IconX,
@@ -22,6 +24,8 @@ import {
 // project imports
 import Settings from '@/views/settings'
 import SaveChatflowDialog from '@/ui-component/dialog/SaveChatflowDialog'
+import useConfirm from '@/hooks/useConfirm'
+import { baseURL } from '@/store/constant'
 import APICodeDialog from '@/views/chatflows/APICodeDialog'
 import ViewMessagesDialog from '@/ui-component/dialog/ViewMessagesDialog'
 import ChatflowConfigurationDialog from '@/ui-component/dialog/ChatflowConfigurationDialog'
@@ -120,7 +124,18 @@ const LockedScheduleSwitch = styled(ScheduleSwitch, { shouldForwardProp: (prop) 
 
 // ==============================|| CANVAS HEADER ||============================== //
 
-const CanvasHeader = ({ chatflow, isAgentCanvas, isAgentflowV2, handleSaveFlow, handleDeleteFlow, handleLoadFlow }) => {
+const CanvasHeader = ({
+    chatflow,
+    isAgentCanvas,
+    isAgentflowV2,
+    isRunning = false,
+    onRunClick,
+    onStopClick,
+    onPublicChange,
+    handleSaveFlow,
+    handleDeleteFlow,
+    handleLoadFlow
+}) => {
     const theme = useTheme()
     const dispatch = useDispatch()
     const navigate = useNavigate()
@@ -146,6 +161,7 @@ const CanvasHeader = ({ chatflow, isAgentCanvas, isAgentflowV2, handleSaveFlow, 
     const [exportAsTemplateDialogProps, setExportAsTemplateDialogProps] = useState({})
     const enqueueSnackbar = (...args) => dispatch(enqueueSnackbarAction(...args))
     const closeSnackbar = (...args) => dispatch(closeSnackbarAction(...args))
+    const { confirm } = useConfirm()
 
     const [savePermission, setSavePermission] = useState(isAgentCanvas ? 'agentflows:create' : 'chatflows:create')
 
@@ -161,6 +177,7 @@ const CanvasHeader = ({ chatflow, isAgentCanvas, isAgentflowV2, handleSaveFlow, 
     const [scheduleCanEnable, setScheduleCanEnable] = useState(false)
     const [scheduleCanEnableReason, setScheduleCanEnableReason] = useState('')
     const [scheduleStatusLoaded, setScheduleStatusLoaded] = useState(false)
+    const [isPublicUpdating, setIsPublicUpdating] = useState(false)
 
     const isScheduleFlow = useMemo(() => {
         if (!chatflow?.flowData || !isAgentflowV2) return false
@@ -396,6 +413,66 @@ const CanvasHeader = ({ chatflow, isAgentCanvas, isAgentflowV2, handleSaveFlow, 
         toggleScheduleEnabledApi.request(chatflow.id, newEnabled)
     }
 
+    const handleTogglePublic = async (isPublic) => {
+        if (!chatflow?.id || isPublicUpdating) return
+        if (isPublic) {
+            const publicUrl = `${baseURL}/chatbot/${chatflow.id}`
+            const isConfirmed = await confirm({
+                title: 'Publish Flow',
+                description: `Flow "${chatflow.name}" akan dapat diakses publik tanpa login di ${publicUrl}, dan chat berjalan tanpa menekan Run. Lanjutkan?`,
+                confirmButtonName: 'Publish',
+                cancelButtonName: 'Cancel'
+            })
+            if (!isConfirmed) return
+        }
+        setIsPublicUpdating(true)
+        try {
+            const response = await chatflowsApi.updateChatflow(chatflow.id, { isPublic })
+            const updatedChatflow = response?.data
+            if (updatedChatflow) {
+                // Keep the redux store and the canvas-local chatflow in sync so
+                // ChatMessage's isExecutionAllowed prop updates immediately.
+                dispatch({ type: SET_CHATFLOW, chatflow: updatedChatflow })
+                if (onPublicChange) onPublicChange(updatedChatflow)
+                enqueueSnackbar({
+                    message: isPublic ? 'Flow is now public' : 'Flow is no longer public',
+                    options: { variant: 'success' }
+                })
+            }
+        } catch (error) {
+            enqueueSnackbar({
+                message: `Failed to update public status: ${
+                    typeof error.response?.data === 'object' ? error.response?.data?.message : error.response?.data || error.message
+                }`,
+                options: { variant: 'error' }
+            })
+        } finally {
+            setIsPublicUpdating(false)
+        }
+    }
+
+    // Manual run only gates the chat input in the UI; tell the server too (best-effort,
+    // the server may not support the endpoint yet).
+    const handleRunClick = async () => {
+        onRunClick?.()
+        if (!chatflow?.id) return
+        try {
+            await chatflowsApi.startManualRun(chatflow.id)
+        } catch (error) {
+            // Ignore: the UI keeps working even when the endpoint is unavailable
+        }
+    }
+
+    const handleStopClick = async () => {
+        onStopClick?.()
+        if (!chatflow?.id) return
+        try {
+            await chatflowsApi.stopManualRun(chatflow.id)
+        } catch (error) {
+            // Ignore: the UI keeps working even when the endpoint is unavailable
+        }
+    }
+
     return (
         <>
             <Stack flexDirection='row' justifyContent='space-between' sx={{ width: '100%' }}>
@@ -571,6 +648,61 @@ const CanvasHeader = ({ chatflow, isAgentCanvas, isAgentflowV2, handleSaveFlow, 
                         </Tooltip>
                     )}
                     {chatflow?.id && (
+                        <Tooltip
+                            title={
+                                chatflow?.isPublic
+                                    ? 'Public flow: anyone can chat with it without clicking Run'
+                                    : 'Make this flow public so anyone can chat without clicking Run'
+                            }
+                        >
+                            <Stack flexDirection='row' alignItems='center' sx={{ mr: 2 }}>
+                                <Chip
+                                    size='small'
+                                    label={chatflow?.isPublic ? 'Public' : 'Private'}
+                                    color={chatflow?.isPublic ? 'success' : 'default'}
+                                    variant={chatflow?.isPublic ? 'filled' : 'outlined'}
+                                    sx={{ mr: 0.5 }}
+                                />
+                                <Switch
+                                    size='small'
+                                    checked={!!chatflow?.isPublic}
+                                    disabled={isPublicUpdating}
+                                    onChange={(e) => handleTogglePublic(e.target.checked)}
+                                    inputProps={{ 'aria-label': 'Toggle public access' }}
+                                />
+                            </Stack>
+                        </Tooltip>
+                    )}
+                    {chatflow?.id && (
+                        <ButtonBase
+                            title={isRunning ? 'Stop' : 'Run'}
+                            sx={{ borderRadius: '50%', mr: 2 }}
+                            onClick={() => (isRunning ? handleStopClick() : handleRunClick())}
+                        >
+                            <Avatar
+                                variant='rounded'
+                                sx={{
+                                    ...theme.typography.commonAvatar,
+                                    ...theme.typography.mediumAvatar,
+                                    transition: 'all .2s ease-in-out',
+                                    background: isRunning ? theme.palette.error.light : theme.palette.success.light,
+                                    color: isRunning ? theme.palette.error.dark : theme.palette.success.dark,
+                                    '&:hover': {
+                                        background: isRunning ? theme.palette.error.dark : theme.palette.success.dark,
+                                        color: isRunning ? theme.palette.error.light : theme.palette.success.light
+                                    }
+                                }}
+                                color='inherit'
+                            >
+                                {isRunning ? (
+                                    <IconPlayerStopFilled stroke={1.5} size='1.3rem' />
+                                ) : (
+                                    <IconPlayerPlay stroke={1.5} size='1.3rem' />
+                                )}
+                            </Avatar>
+                        </ButtonBase>
+                    )}
+                    {chatflow?.id && (
                         <ButtonBase title='API Endpoint' sx={{ borderRadius: '50%', mr: 2 }}>
                             <Avatar
                                 variant='rounded'
@@ -690,7 +822,11 @@ CanvasHeader.propTypes = {
     handleDeleteFlow: PropTypes.func,
     handleLoadFlow: PropTypes.func,
     isAgentCanvas: PropTypes.bool,
-    isAgentflowV2: PropTypes.bool
+    isAgentflowV2: PropTypes.bool,
+    isRunning: PropTypes.bool,
+    onRunClick: PropTypes.func,
+    onStopClick: PropTypes.func,
+    onPublicChange: PropTypes.func
 }
 
 export default CanvasHeader

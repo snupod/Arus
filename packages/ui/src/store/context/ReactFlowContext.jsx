@@ -37,16 +37,18 @@ export const ReactFlowContext = ({ children }) => {
         )
         reactFlowInstance.setEdges?.((eds) =>
             eds.map((edge) => {
-                if (edge.source !== nodeId) return edge
-                return {
-                    ...edge,
-                    data: {
-                        ...edge.data,
-                        isRunning: status === 'INPROGRESS',
-                        isDone: status === 'FINISHED',
-                        isError: status === 'ERROR'
-                    }
+                if (edge.source !== nodeId && edge.target !== nodeId) return edge
+                const nextData = { ...edge.data }
+                if (status === 'INPROGRESS') {
+                    nextData.isRunning = true
+                } else if (status === 'FINISHED') {
+                    nextData.isRunning = false
+                    nextData.isDone = true
+                } else if (status === 'ERROR' || status === 'STOPPED' || status === 'TERMINATED') {
+                    nextData.isRunning = false
+                    nextData.isError = status === 'ERROR'
                 }
+                return { ...edge, data: nextData }
             })
         )
     }

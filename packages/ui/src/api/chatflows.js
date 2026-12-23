@@ -34,6 +34,10 @@ const getScheduleTriggerLogs = (id, params) => client.get(`/chatflows/${id}/sche
 
 const deleteScheduleTriggerLogs = (id, logIds) => client.delete(`/chatflows/${id}/schedule/trigger-logs`, { data: { logIds } })
 
+const startManualRun = (id) => client.post(`/chatflows/${id}/manual-run`)
+
+const stopManualRun = (id) => client.delete(`/chatflows/${id}/manual-run`)
+
 export default {
     getAllChatflows,
     getAllAgentflows,
@@ -51,5 +55,7 @@ export default {
     getScheduleStatus,
     toggleScheduleEnabled,
     getScheduleTriggerLogs,
-    deleteScheduleTriggerLogs
+    deleteScheduleTriggerLogs,
+    startManualRun,
+    stopManualRun
 }

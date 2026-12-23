@@ -185,7 +185,7 @@ CardWithDeleteOverlay.propTypes = {
     onDelete: PropTypes.func
 }
 
-const ChatMessage = ({ open, chatflowid, isAgentCanvas, isDialog, previews, setPreviews }) => {
+const ChatMessage = ({ open, chatflowid, isAgentCanvas, isDialog, previews, setPreviews, isExecutionAllowed = true }) => {
     const theme = useTheme()
     const customization = useSelector((state) => state.customization)
 
@@ -207,6 +207,30 @@ const ChatMessage = ({ open, chatflowid, isAgentCanvas, isDialog, previews, setP
         }
     ])
     const prevChatflowIdRef = useRef(chatflowid)
+
+    // Persist the conversation per flow so closing the chat panel doesn't lose it
+    const chatMessagesStorageKey = (id) => `arus_chat_messages_${id || 'unsaved'}`
+    useEffect(() => {
+        try {
+            const saved = localStorage.getItem(chatMessagesStorageKey(chatflowid))
+            if (saved) {
+                const parsed = JSON.parse(saved)
+                if (Array.isArray(parsed) && parsed.length) setMessages(parsed)
+            }
+        } catch (e) {
+            // ignore malformed storage
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [])
+
+    useEffect(() => {
+        try {
+            localStorage.setItem(chatMessagesStorageKey(chatflowid), JSON.stringify(messages))
+        } catch (e) {
+            // storage full or unavailable - chat still works in memory
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [messages, chatflowid])
     const [isChatFlowAvailableToStream, setIsChatFlowAvailableToStream] = useState(false)
     const [isChatFlowAvailableForSpeech, setIsChatFlowAvailableForSpeech] = useState(false)
     const [sourceDialogOpen, setSourceDialogOpen] = useState(false)
@@ -219,6 +243,8 @@ const ChatMessage = ({ open, chatflowid, isAgentCanvas, isDialog, previews, setP
     const [inputHistory] = useState(new ChatInputHistory(10))
 
     const inputRef = useRef(null)
+    // Holds the AbortController of the in-flight chat request so Stop can cancel it
+    const streamAbortControllerRef = useRef(null)
     const getChatmessageApi = useApi(chatmessageApi.getInternalChatmessageFromChatflow)
     const getAllExecutionsApi = useApi(executionsApi.getAllExecutions)
     const getIsChatflowStreamingApi = useApi(chatflowsApi.getIsChatflowStreaming)
@@ -511,17 +537,24 @@ const ChatMessage = ({ open, chatflowid, isAgentCanvas, isDialog, previews, setP
 
     const handleAbort = async () => {
         setIsMessageStopping(true)
+
+        // Cancel the in-flight request locally first: tokens stop immediately and the
+        // loading state is reset even if the server-side abort is unavailable.
+        if (streamAbortControllerRef.current) {
+            streamAbortControllerRef.current.abort()
+            streamAbortControllerRef.current = null
+        }
+        closeResponse()
+
         try {
             // Stop all TTS streams first
             await handleTTSAbortAll()
             stopAllTTS()
 
             await chatmessageApi.abortMessage(chatflowid, chatId)
-            setIsMessageStopping(false)
         } catch (error) {
-            setIsMessageStopping(false)
             enqueueSnackbar({
-                message: typeof error.response.data === 'object' ? error.response.data.message : error.response.data,
+                message: typeof error.response?.data === 'object' ? error.response?.data?.message : error.response?.data || error.message,
                 options: {
                     key: new Date().getTime() + Math.random(),
                     variant: 'error',
@@ -533,6 +566,8 @@ const ChatMessage = ({ open, chatflowid, isAgentCanvas, isDialog, previews, setP
                     )
                 }
             })
+        } finally {
+            setIsMessageStopping(false)
         }
     }
 
@@ -684,7 +719,18 @@ const ChatMessage = ({ open, chatflowid, isAgentCanvas, isDialog, previews, setP
     }
 
     const updateAgentFlowEvent = (event) => {
-        setAgentflowExecutedData((prev) => ({ status: event, execution: prev?.execution }))
+        if (event === 'INPROGRESS') {
+            setAgentflowExecutedData((prev) => [
+                { id: `${Date.now()}-${Math.random()}`, createdAt: new Date().toISOString(), status: event, execution: [] },
+                ...(prev || [])
+            ])
+        } else {
+            setAgentflowExecutedData((prev) => {
+                if (!prev?.length) return prev
+                const [latest, ...rest] = prev
+                return [{ ...latest, status: event }, ...rest]
+            })
+        }
         if (event === 'INPROGRESS') {
             setMessages((prevMessages) => [...prevMessages, { message: '', type: 'apiMessage', agentFlowEventStatus: event }])
         } else {
@@ -698,7 +744,15 @@ const ChatMessage = ({ open, chatflowid, isAgentCanvas, isDialog, previews, setP
     }
 
     const updateAgentFlowExecutedData = (agentFlowExecutedData) => {
-        setAgentflowExecutedData((prev) => ({ status: prev?.status, execution: agentFlowExecutedData }))
+        setAgentflowExecutedData((prev) => {
+            if (!prev?.length) {
+                return [
+                    { id: `${Date.now()}`, createdAt: new Date().toISOString(), status: 'INPROGRESS', execution: agentFlowExecutedData }
+                ]
+            }
+            const [latest, ...rest] = prev
+            return [{ ...latest, execution: agentFlowExecutedData }, ...rest]
+        })
         setMessages((prevMessages) => {
             let allMessages = [...cloneDeep(prevMessages)]
             if (allMessages[allMessages.length - 1].type === 'userMessage') return allMessages
@@ -1074,7 +1128,16 @@ const ChatMessage = ({ open, chatflowid, isAgentCanvas, isDialog, previews, setP
             if (isChatFlowAvailableToStream) {
                 fetchResponseFromEventStream(chatflowid, params)
             } else {
-                const response = await predictionApi.sendMessageAndGetPrediction(chatflowid, params)
+                const abortController = new AbortController()
+                streamAbortControllerRef.current = abortController
+                let response
+                try {
+                    response = await predictionApi.sendMessageAndGetPrediction(chatflowid, params, { signal: abortController.signal })
+                } finally {
+                    if (streamAbortControllerRef.current === abortController) {
+                        streamAbortControllerRef.current = null
+                    }
+                }
                 if (response.data) {
                     const data = response.data
 
@@ -1115,7 +1178,11 @@ const ChatMessage = ({ open, chatflowid, isAgentCanvas, isDialog, previews, setP
                 }
             }
         } catch (error) {
-            handleError(error.response.data.message)
+            if (axios.isCancel(error) || error.code === 'ERR_CANCELED' || error.name === 'CanceledError') {
+                // Request was cancelled from the Stop button - the UI state is already reset
+                return
+            }
+            handleError(error.response?.data?.message)
             return
         }
     }
@@ -1124,8 +1191,11 @@ const ChatMessage = ({ open, chatflowid, isAgentCanvas, isDialog, previews, setP
         const chatId = params.chatId
         const input = params.question
         params.streaming = true
+        const abortController = new AbortController()
+        streamAbortControllerRef.current = abortController
         await fetchEventSource(`${baseURL}/api/v1/internal-prediction/${chatflowid}`, {
             openWhenHidden: true,
+            signal: abortController.signal,
             method: 'POST',
             body: JSON.stringify(params),
             headers: {
@@ -1222,6 +1292,17 @@ const ChatMessage = ({ open, chatflowid, isAgentCanvas, isDialog, previews, setP
                 throw err
             }
         })
+            .catch((error) => {
+                // Aborting the stream from the Stop button is expected, not an error
+                if (error?.name !== 'AbortError') {
+                    console.error('Event stream error: ', error)
+                }
+            })
+            .finally(() => {
+                if (streamAbortControllerRef.current === abortController) {
+                    streamAbortControllerRef.current = null
+                }
+            })
     }
 
     const closeResponse = () => {
@@ -1537,6 +1618,19 @@ const ChatMessage = ({ open, chatflowid, isAgentCanvas, isDialog, previews, setP
             }, 100)
         }
     }, [isDialog, inputRef])
+
+    // If execution gets locked (Stop pressed / flow made private) while a response is in
+    // flight, really cancel the request instead of only disabling the input.
+    const prevIsExecutionAllowedRef = useRef(isExecutionAllowed)
+    useEffect(() => {
+        if (!isExecutionAllowed && prevIsExecutionAllowedRef.current && streamAbortControllerRef.current) {
+            streamAbortControllerRef.current.abort()
+            streamAbortControllerRef.current = null
+            closeResponse()
+        }
+        prevIsExecutionAllowedRef.current = isExecutionAllowed
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isExecutionAllowed])
 
     useEffect(() => {
         // Only reset the conversation when switching to a different flow - closing the panel keeps it
@@ -2166,6 +2260,7 @@ const ChatMessage = ({ open, chatflowid, isAgentCanvas, isDialog, previews, setP
         return (
             loading ||
             !chatflowid ||
+            !isExecutionAllowed ||
             (leadsConfig?.status && !isLeadSaved) ||
             (messages[messages.length - 1].action && Object.keys(messages[messages.length - 1].action).length > 0)
         )
@@ -2479,11 +2574,11 @@ const ChatMessage = ({ open, chatflowid, isAgentCanvas, isDialog, previews, setP
                 <div id='messagelist' className={'messagelist'}>
                     {messages &&
                         messages.map((message, index) => {
-                            // Skip empty bot placeholders (e.g. the blank row left behind after an error)
+                            // Skip empty bot placeholders (e.g. the blank row left behind after an error).
+                            // agentFlowExecutedData no longer renders in the bubble - it lives in the Process Flow popup.
                             if (
                                 message.type === 'apiMessage' &&
                                 !message.message &&
-                                !message.agentFlowExecutedData?.length &&
                                 !message.agentReasoning?.length &&
                                 !message.thinking &&
                                 !message.calledTools &&
@@ -3043,7 +3138,13 @@ const ChatMessage = ({ open, chatflowid, isAgentCanvas, isDialog, previews, setP
                             onKeyDown={handleEnter}
                             id='userInput'
                             name='userInput'
-                            placeholder={loading ? 'Waiting for response...' : 'Type your question...'}
+                            placeholder={
+                                !isExecutionAllowed
+                                    ? 'Click Run to start testing this flow...'
+                                    : loading
+                                    ? 'Waiting for response...'
+                                    : 'Type your question...'
+                            }
                             value={userInput}
                             onChange={onChange}
                             multiline={true}
@@ -3252,7 +3353,8 @@ ChatMessage.propTypes = {
     isAgentCanvas: PropTypes.bool,
     isDialog: PropTypes.bool,
     previews: PropTypes.array,
-    setPreviews: PropTypes.func
+    setPreviews: PropTypes.func,
+    isExecutionAllowed: PropTypes.bool
 }
 
 export default memo(ChatMessage)
