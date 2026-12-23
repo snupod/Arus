@@ -1,0 +1,19 @@
+import express from 'express'
+import nodesRouter from '../../controllers/nodes'
+import { checkAnyPermission } from '../../core/access'
+const router = express.Router()
+
+// CREATE
+
+// READ
+router.post(
+    '/',
+    checkAnyPermission('chatflows:create,chatflows:update,agentflows:create,agentflows:update'),
+    nodesRouter.executeCustomFunction
+)
+
+// UPDATE
+
+// DELETE
+
+export default router

@@ -1,0 +1,18 @@
+import express from 'express'
+import apikeyController from '../../controllers/apikey'
+import { checkAnyPermission, checkPermission } from '../../core/access'
+const router = express.Router()
+
+// CREATE
+router.post('/', checkPermission('apikeys:create'), apikeyController.createApiKey)
+
+// READ
+router.get('/', checkPermission('apikeys:view'), apikeyController.getAllApiKeys)
+
+// UPDATE
+router.put(['/', '/:id'], checkAnyPermission('apikeys:create,apikeys:update'), apikeyController.updateApiKey)
+
+// DELETE
+router.delete(['/', '/:id'], checkPermission('apikeys:delete'), apikeyController.deleteApiKey)
+
+export default router

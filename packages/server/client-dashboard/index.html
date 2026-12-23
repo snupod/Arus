@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Arus - Dashboard Klien</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main>
+      <header class="topbar">
+        <h1>Arus <span>Dashboard Klien</span></h1>
+        <button id="logout" class="ghost hidden">Keluar</button>
+      </header>
+
+      <section id="login-view" class="card narrow">
+        <h2>Masuk</h2>
+        <form id="login-form">
+          <label>Email <input id="email" type="email" autocomplete="username" required /></label>
+          <label>Password <input id="password" type="password" autocomplete="current-password" required /></label>
+          <button type="submit">Masuk</button>
+        </form>
+        <p id="login-status" class="status"></p>
+      </section>
+
+      <section id="app-view" class="hidden">
+        <div class="card">
+          <h2>Kuota Pesan</h2>
+          <div class="row">
+            <input id="quota-chatflow" placeholder="Chatflow ID" />
+            <button id="quota-check">Cek Kuota</button>
+          </div>
+          <div id="quota-result"></div>
+        </div>
+
+        <div class="card">
+          <h2>Tenant WhatsApp</h2>
+          <button id="tenants-refresh" class="ghost">Muat ulang</button>
+          <div id="tenants-table"></div>
+        </div>
+
+        <div class="card">
+          <h2>Riwayat Pesan</h2>
+          <div class="row">
+            <input id="msg-chatflow" placeholder="Chatflow ID" />
+            <input id="msg-contact" placeholder="Kontak (opsional)" />
+            <select id="msg-direction">
+              <option value="">Semua arah</option>
+              <option value="inbound">Masuk</option>
+              <option value="outbound">Keluar</option>
+            </select>
+            <button id="msg-load">Muat</button>
+          </div>
+          <div id="messages-table"></div>
+        </div>
+      </section>
+
+      <p id="global-status" class="status"></p>
+    </main>
+    <script src="./app.js"></script>
+  </body>
+</html>
